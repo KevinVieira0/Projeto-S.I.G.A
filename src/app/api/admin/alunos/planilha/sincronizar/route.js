@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sincronizarRecebimentos } from "@/lib/importacao/sincronizarRecebimentos";
 import { ErroFonteAcademica } from "@/lib/importacao/googleSheetsAcademico";
+import { ErroRecebimento } from "@/lib/importacao/recebimentos";
 import { mensagemErroGoogle } from "@/lib/importacao/autenticacaoGoogle";
 
 export const runtime = "nodejs";
@@ -28,8 +29,8 @@ export async function POST(requisicao) {
 
     return NextResponse.json(
       {
-        mensagem: recebimentos.espelho.falha
-          ? "Cadastros processados; espelhamento da planilha pendente."
+        mensagem: recebimentos.pendencias.length
+          ? "Sincronização com pendências."
           : recebimentos.espelho.desativado
             ? "Cadastros processados; espelhamento desativado neste ambiente."
             : "Alunos e empresas processados automaticamente; planilha atualizada com os dados do sistema.",
@@ -50,7 +51,8 @@ export async function POST(requisicao) {
       {
         mensagem:
           mensagemErroGoogle(error) ||
-          (error instanceof ErroFonteAcademica
+          (error instanceof ErroFonteAcademica ||
+          error instanceof ErroRecebimento
             ? error.message
             : "Não foi possível sincronizar os cadastros. Confira o catálogo e a conexão com o banco."),
       },

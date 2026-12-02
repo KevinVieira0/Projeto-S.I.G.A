@@ -4,15 +4,8 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  ChevronFirst,
-  ChevronLast,
-  ChevronLeft,
-  ChevronRight,
-  Columns3,
   Filter,
-  ListFilter,
   RefreshCw,
-  X,
   Plus,
   Pencil,
   Trash2,
@@ -27,12 +20,17 @@ import {
 import { useAtualizacaoDashboard } from "@/hooks/useAtualizacaoDashboard";
 import DashboardCard, {
   DashboardCardHeader,
-  DashboardCardFooter,
   dashboardStyles,
 } from "./DashboardCard";
 import StudentEditor from "../alunos/StudentEditor";
 import StudentDetails from "../alunos/StudentDetails";
 import MenuExportar from "./MenuExportar";
+import {
+  BuscaTabela,
+  MenuColunasTabela,
+  PaginacaoTabela,
+} from "./ControlesTabela";
+import { gerarArquivoTabela } from "@/lib/tabelas/exportar";
 
 const TAMANHOS_PAGINA = [5, 10, 25, 50];
 const COLUNAS = [
@@ -78,31 +76,34 @@ export default function StudentsTable({ gestao = false }) {
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useState("");
   const [statusSelecionados, setStatusSelecionados] = useState([]);
-  const [visibilidadeColunas, setVisibilidadeColunas] =
-    useState(VISIBILIDADE_INICIAL);
+  const [visibilidadeColunas, setVisibilidadeColunas] = useState(() =>
+    gestao ? VISIBILIDADE_INICIAL : { ...VISIBILIDADE_INICIAL, email: false },
+  );
   const [ordenacao, setOrdenacao] = useState({ key: "nome", direction: "asc" });
   const [indicePagina, setIndicePagina] = useState(0);
   const [tamanhoPagina, setTamanhoPagina] = useState(10);
-  const carregarAlunos = useCallback(async () => {
-    setCarregando(true);
-    setErro("");
-    try {
-      const dados = await listarAlunos();
-      setAlunos(Array.isArray(dados.alunos) ? dados.alunos : []);
-    } catch (erroCapturado) {
-      setErro(
-        erroCapturado.response?.data?.mensagem ||
-          erroCapturado.message ||
-          "Não foi possível carregar os alunos.",
-      );
-    } finally {
-      setCarregando(false);
-    }
+  const carregarAlunos = useCallback(() => {
+    listarAlunos()
+      .then((dados) =>
+        setAlunos(Array.isArray(dados.alunos) ? dados.alunos : []),
+      )
+      .catch((erroCapturado) => {
+        setErro(
+          erroCapturado.response?.data?.mensagem ||
+            erroCapturado.message ||
+            "Não foi possível carregar os alunos.",
+        );
+      })
+      .finally(() => setCarregando(false));
   }, []);
   useEffect(() => {
     carregarAlunos();
   }, [carregarAlunos]);
-  useAtualizacaoDashboard(carregarAlunos);
+  useAtualizacaoDashboard(() => {
+    setCarregando(true);
+    setErro("");
+    void carregarAlunos();
+  });
   const statusDisponiveis = useMemo(() => {
     const contagens = new Map();
     alunos.forEach((aluno) => {
@@ -131,9 +132,6 @@ export default function StudentsTable({ gestao = false }) {
     primeiraLinha,
     primeiraLinha + tamanhoPagina,
   );
-  useEffect(() => {
-    setIndicePagina(0);
-  }, [busca, statusSelecionados, tamanhoPagina]);
   const colunasVisiveis = COLUNAS.filter(
     (coluna) => visibilidadeColunas[coluna.key],
   );
@@ -145,6 +143,7 @@ export default function StudentsTable({ gestao = false }) {
     }));
   }
   function alternarStatus(status) {
+    setIndicePagina(0);
     setStatusSelecionados((atual) =>
       atual.includes(status)
         ? atual.filter((item) => item !== status)
@@ -157,32 +156,14 @@ export default function StudentsTable({ gestao = false }) {
   function exportar(formato) {
     const dados = alunosOrdenados.map(normalizarAlunoParaExportacao);
     const nomeBase = `alunos-siga-${new Date().toISOString().slice(0, 10)}`;
-    if (formato === "csv") {
-      const csv = criarCsv(dados);
-      baixarArquivo(
-        `${nomeBase}.csv`,
-        `\uFEFF${csv}`,
-        "text/csv;charset=utf-8;",
-      );
-      return;
-    }
-    if (formato === "xls") {
-      const xls = criarExcelXml(dados);
-      baixarArquivo(
-        `${nomeBase}.xls`,
-        xls,
-        "application/vnd.ms-excel;charset=utf-8;",
-      );
-      return;
-    }
-    const json = JSON.stringify(dados, null, 2);
-    baixarArquivo(`${nomeBase}.json`, json, "application/json;charset=utf-8;");
+    const { conteudo, tipo } = gerarArquivoTabela(
+      formato,
+      COLUNAS_EXPORTACAO,
+      dados,
+      "Alunos",
+    );
+    baixarArquivo(`${nomeBase}.${formato}`, conteudo, tipo);
   }
-  const inicioPagina = alunosOrdenados.length === 0 ? 0 : primeiraLinha + 1;
-  const fimPagina = Math.min(
-    primeiraLinha + tamanhoPagina,
-    alunosOrdenados.length,
-  );
   return (
     <DashboardCard
       aria-labelledby="alunos-tabela-titulo"
@@ -201,27 +182,16 @@ export default function StudentsTable({ gestao = false }) {
       <div className={dashboardStyles.body}>
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-0 basis-full sm:min-w-[180px] sm:max-w-sm sm:flex-1">
-              <ListFilter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                aria-label="Buscar aluno"
-                value={busca}
-                onChange={(evento) => setBusca(evento.target.value)}
-                placeholder="Filtrar por nome, e-mail, CPF, curso..."
-                maxLength={255}
-                className={dashboardStyles.searchField}
-              />
-              {busca && (
-                <button
-                  type="button"
-                  onClick={() => setBusca("")}
-                  aria-label="Limpar filtro"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <BuscaTabela
+              valor={busca}
+              alterar={(valor) => {
+                setBusca(valor);
+                setIndicePagina(0);
+              }}
+              rotulo="Buscar aluno"
+              placeholder="Filtrar por nome, e-mail, CPF, curso..."
+              maxLength={255}
+            />
 
             <details
               name={grupoDeFiltros}
@@ -274,41 +244,12 @@ export default function StudentsTable({ gestao = false }) {
               </div>
             </details>
 
-            <details
-              name={grupoDeFiltros}
-              className="siga-menu-expansivel sm:relative"
-            >
-              <summary
-                className={`siga-cabecalho-expansivel cursor-pointer ${dashboardStyles.secondaryAction}`}
-              >
-                <Columns3 className="h-4 w-4" aria-hidden="true" />
-                Colunas
-                <ChevronDown
-                  className="siga-seta-expansao"
-                  aria-hidden="true"
-                />
-              </summary>
-              <div className="siga-card siga-vidro-elevado absolute inset-x-0 top-full z-30 mt-2 p-2 sm:right-auto sm:min-w-48">
-                <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Exibir colunas
-                </p>
-                {COLUNAS.map((coluna) => (
-                  <label
-                    key={coluna.key}
-                    className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${coluna.alwaysVisible ? "cursor-not-allowed text-gray-400" : "cursor-pointer text-gray-700 hover:bg-gray-50"}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={visibilidadeColunas[coluna.key]}
-                      disabled={coluna.alwaysVisible}
-                      onChange={() => alternarColuna(coluna.key)}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    {coluna.label}
-                  </label>
-                ))}
-              </div>
-            </details>
+            <MenuColunasTabela
+              colunas={COLUNAS}
+              visibilidade={visibilidadeColunas}
+              alternar={alternarColuna}
+              grupo={grupoDeFiltros}
+            />
           </div>
 
           {gestao && (
@@ -508,66 +449,17 @@ export default function StudentsTable({ gestao = false }) {
           </div>
         </div>
       </div>
-      <DashboardCardFooter className="flex-col lg:flex-row lg:justify-between">
-        <div className="flex items-center gap-2 text-sm text-gray-500">
-          <span>Linhas por página</span>
-          <select
-            value={tamanhoPagina}
-            onChange={(evento) => setTamanhoPagina(Number(evento.target.value))}
-            aria-label="Linhas por página"
-            className="siga-controle siga-acao h-9 rounded-lg px-2 text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-          >
-            {TAMANHOS_PAGINA.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="text-sm text-gray-500" aria-live="polite">
-          <span className="font-medium text-gray-800">
-            {inicioPagina}-{fimPagina}
-          </span>{" "}
-          de{" "}
-          <span className="font-medium text-gray-800">
-            {alunosOrdenados.length}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <PaginationButton
-            label="Primeira página"
-            disabled={indicePaginaValido === 0}
-            onClick={() => setIndicePagina(0)}
-          >
-            <ChevronFirst className="h-4 w-4" />
-          </PaginationButton>
-          <PaginationButton
-            label="Página anterior"
-            disabled={indicePaginaValido === 0}
-            onClick={() => setIndicePagina((atual) => Math.max(0, atual - 1))}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </PaginationButton>
-          <PaginationButton
-            label="Próxima página"
-            disabled={indicePaginaValido >= totalPaginas - 1}
-            onClick={() =>
-              setIndicePagina((atual) => Math.min(totalPaginas - 1, atual + 1))
-            }
-          >
-            <ChevronRight className="h-4 w-4" />
-          </PaginationButton>
-          <PaginationButton
-            label="Última página"
-            disabled={indicePaginaValido >= totalPaginas - 1}
-            onClick={() => setIndicePagina(totalPaginas - 1)}
-          >
-            <ChevronLast className="h-4 w-4" />
-          </PaginationButton>
-        </div>
-      </DashboardCardFooter>
+      <PaginacaoTabela
+        pagina={indicePaginaValido + 1}
+        tamanho={tamanhoPagina}
+        tamanhos={TAMANHOS_PAGINA}
+        total={alunosOrdenados.length}
+        mudarPagina={(pagina) => setIndicePagina(pagina - 1)}
+        mudarTamanho={(valor) => {
+          setTamanhoPagina(valor);
+          setIndicePagina(0);
+        }}
+      />
       {alunoDetalhado && (
         <StudentDetails
           key={alunoDetalhado}
@@ -623,20 +515,6 @@ function StatusBadge({ status }) {
   );
 }
 
-function PaginationButton({ children, label: rotulo, disabled, onClick }) {
-  return (
-    <button
-      type="button"
-      aria-label={rotulo}
-      disabled={disabled}
-      onClick={onClick}
-      className={dashboardStyles.pageAction}
-    >
-      {children}
-    </button>
-  );
-}
-
 function normalizarAlunoParaExportacao(aluno) {
   const formatarData = (valor) => {
     if (!valor) return "";
@@ -668,68 +546,4 @@ function normalizarAlunoParaExportacao(aluno) {
     dataCadastro: formatarData(aluno.dataCadastro),
     ultimaAtualizacao: formatarData(aluno.ultimaAtualizacao),
   };
-}
-
-function criarCsv(dados) {
-  const separador = ";";
-  const cabecalho = COLUNAS_EXPORTACAO.map(([rotulo]) =>
-    formatarCelulaCsv(rotulo),
-  ).join(separador);
-  const linhas = dados.map((item) =>
-    COLUNAS_EXPORTACAO.map(([, chave]) => formatarCelulaCsv(item[chave])).join(
-      separador,
-    ),
-  );
-  return [cabecalho, ...linhas].join("\r\n");
-}
-
-function formatarCelulaCsv(valor) {
-  const sanitizado = neutralizarFormula(valor);
-  return `"${String(sanitizado).replace(/"/g, '""')}"`;
-}
-
-function criarExcelXml(dados) {
-  const cabecalho = COLUNAS_EXPORTACAO.map(
-    ([rotulo]) =>
-      `<Cell ss:StyleID="Header"><Data ss:Type="String">${escaparXml(rotulo)}</Data></Cell>`,
-  ).join("");
-  const linhas = dados
-    .map((item) => {
-      const celulas = COLUNAS_EXPORTACAO.map(([, chave]) => {
-        const valor = neutralizarFormula(item[chave]);
-        return `<Cell><Data ss:Type="String">${escaparXml(valor)}</Data></Cell>`;
-      }).join("");
-      return `<Row>${celulas}</Row>`;
-    })
-    .join("");
-  return `<?xml version="1.0"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
- <Styles>
-  <Style ss:ID="Header"><Font ss:Bold="1"/></Style>
- </Styles>
- <Worksheet ss:Name="Alunos">
-  <Table>
-   <Row>${cabecalho}</Row>
-   ${linhas}
-  </Table>
- </Worksheet>
-</Workbook>`;
-}
-
-function neutralizarFormula(valor) {
-  const text = String(valor ?? "");
-  return /^[=+\-@]/.test(text) ? `'${text}` : text;
-}
-
-function escaparXml(valor) {
-  return String(valor ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }

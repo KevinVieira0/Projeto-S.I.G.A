@@ -1,12 +1,42 @@
 "use client";
 
 import React, { useEffect, useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleHelp,
+  ListChecks,
+} from "lucide-react";
 import { apiClient } from "@/lib/api/axiosClient";
 import { formatarDataCriacao } from "@/lib/dashboard/solicitacoesResumo";
 import { dashboardStyles } from "./DashboardCard";
 
 const botao = dashboardStyles.secondaryAction;
+
+const estilosCriterio = {
+  ATENDIDO: {
+    rotulo: "Atendido",
+    Icone: Check,
+    segmento: "bg-emerald-500",
+    card: "border-emerald-100 bg-emerald-50/75",
+    texto: "text-emerald-800",
+  },
+  INCOMPATIVEL: {
+    rotulo: "Fora do perfil",
+    Icone: CircleAlert,
+    segmento: "bg-amber-500",
+    card: "border-amber-100 bg-amber-50/75",
+    texto: "text-amber-900",
+  },
+  NAO_INFORMADO: {
+    rotulo: "Não informado",
+    Icone: CircleHelp,
+    segmento: "bg-slate-300",
+    card: "border-slate-200 bg-slate-50",
+    texto: "text-slate-700",
+  },
+};
 
 function ListaCandidatos({
   alunos,
@@ -18,36 +48,76 @@ function ListaCandidatos({
   alternar,
   ocupado,
   mensagemVazia,
+  mostrarCompatibilidade = false,
 }) {
+  const listaId = useId();
   const paginas = Math.ceil(total / tamanhoPagina);
   const limiteAtingido = Object.keys(selecionados).length >= 50;
   return (
     <div className="space-y-2">
       {alunos.length ? (
-        <div className="max-h-56 space-y-1.5 overflow-y-auto">
+        <div
+          className={`${mostrarCompatibilidade ? "max-h-[30rem]" : "max-h-56"} space-y-2 overflow-y-auto overscroll-contain p-0.5`}
+        >
           {alunos.map((aluno) => {
             const selecionado = selecionados[aluno.alunoId];
             const marcado = selecionado?.matriculaId === aluno.matriculaId;
             const bloqueado =
-              !marcado && (limiteAtingido || Boolean(selecionado));
+              ocupado || (!marcado && (limiteAtingido || Boolean(selecionado)));
+            const compatibilidade =
+              mostrarCompatibilidade && aluno.compatibilidade;
+            const itemId = `${listaId}-${aluno.matriculaId}`;
             return (
               <label
                 key={aluno.matriculaId}
-                className={`flex items-start gap-2 rounded-lg border bg-white px-3 py-2 ${marcado ? "border-blue-400" : "border-gray-200"} ${bloqueado ? "opacity-50" : "cursor-pointer"}`}
+                className={`flex min-w-0 items-start gap-3 rounded-xl border px-3 py-3 shadow-sm outline-none focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-500 motion-safe:transition-colors ${marcado ? "border-blue-500 bg-blue-50/70" : "border-slate-200 bg-white"} ${bloqueado ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-blue-300 hover:bg-blue-50/40"}`}
               >
                 <input
                   type="checkbox"
                   checked={marcado}
-                  disabled={ocupado || bloqueado}
+                  disabled={bloqueado}
                   onChange={() => alternar(aluno)}
+                  aria-labelledby={`${itemId}-nome`}
+                  aria-describedby={
+                    compatibilidade
+                      ? `${itemId}-dados ${itemId}-resumo`
+                      : `${itemId}-dados`
+                  }
                   className="mt-0.5 h-4 w-4 shrink-0 accent-blue-700"
                 />
-                <span className="min-w-0 break-words text-xs text-gray-600">
-                  <span className="block font-semibold text-gray-900">
-                    {aluno.nome}
-                    {aluno.idade != null && ` · ${aluno.idade} anos`}
+                <span className="min-w-0 flex-1 break-words">
+                  <span className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <span className="min-w-0">
+                      <span
+                        id={`${itemId}-nome`}
+                        className="block text-sm font-semibold text-slate-900"
+                      >
+                        {aluno.nome}
+                      </span>
+                      <span
+                        id={`${itemId}-dados`}
+                        className="mt-1 block text-xs leading-relaxed text-slate-600"
+                      >
+                        {[
+                          aluno.idade == null ? null : `${aluno.idade} anos`,
+                          aluno.curso || "Curso não informado",
+                          aluno.turma,
+                          aluno.periodo,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    {compatibilidade && (
+                      <ResumoCompatibilidade
+                        dados={compatibilidade}
+                        id={`${itemId}-resumo`}
+                      />
+                    )}
                   </span>
-                  {aluno.curso} · {aluno.turma} · {aluno.periodo}
+                  {compatibilidade && (
+                    <CriteriosCompatibilidade dados={compatibilidade} />
+                  )}
                 </span>
               </label>
             );
@@ -83,6 +153,79 @@ function ListaCandidatos({
   );
 }
 
+function ResumoCompatibilidade({ dados, id }) {
+  return (
+    <span
+      id={id}
+      className="block rounded-lg border border-blue-100 bg-blue-50/75 px-3 py-2 sm:w-52 sm:shrink-0"
+    >
+      <span className="flex items-baseline gap-2 text-[#0a3d7c]">
+        <strong className="text-lg leading-none tabular-nums">
+          {dados.percentual}%
+        </strong>
+        <span className="text-xs font-medium">de compatibilidade</span>
+      </span>
+      <span className="mt-1 block text-xs text-slate-700">
+        {dados.atendidas} de {dados.total}{" "}
+        {dados.total === 1 ? "preferência atendida" : "preferências atendidas"}
+      </span>
+      <span aria-hidden="true" className="mt-2 flex gap-1">
+        {dados.criterios.map(({ chave, estado }) => (
+          <span
+            key={chave}
+            className={`h-1.5 flex-1 rounded-full ${estilosCriterio[estado].segmento}`}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function CriteriosCompatibilidade({ dados }) {
+  return (
+    <span className="mt-3 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]">
+      {dados.criterios.map(({ chave, rotulo, estado, esperado, informado }) => {
+        const estilo = estilosCriterio[estado];
+        const { Icone } = estilo;
+        const distancia = chave === "idade" ? dados.distanciaFaixaEtaria : null;
+        let resultado = estilo.rotulo;
+        if (estado === "INCOMPATIVEL" && distancia) {
+          const anos = Math.abs(distancia);
+          resultado = `${anos} ${anos === 1 ? "ano" : "anos"} ${distancia > 0 ? "acima" : "abaixo"} da faixa`;
+        }
+
+        return (
+          <span
+            key={chave}
+            className={`flex min-w-0 items-start gap-2 rounded-lg border px-2.5 py-2 text-xs ${estilo.card}`}
+          >
+            <Icone
+              aria-hidden="true"
+              className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${estilo.texto}`}
+            />
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-snug">
+                <span className="font-medium text-slate-900">{rotulo}</span>
+                <span className={`font-semibold ${estilo.texto}`}>
+                  {resultado}
+                </span>
+              </span>
+              <span className="mt-1 block leading-snug text-slate-600">
+                {informado}
+                {estado !== "ATENDIDO" && (
+                  <>
+                    {informado && " · "}Pedido: {esperado}
+                  </>
+                )}
+              </span>
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function SolicitacaoIndicacoes({
   solicitacao,
   disabled,
@@ -90,25 +233,34 @@ export function SolicitacaoIndicacoes({
   onUpdated,
 }) {
   const tituloId = useId();
-  const [dados, setDados] = useState(null);
+  const [consulta, setConsulta] = useState(null);
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
   const [paginaDisponiveis, setPaginaDisponiveis] = useState(1);
   const [versao, setVersao] = useState(0);
   const [selecionados, setSelecionados] = useState({});
-  const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [erroLeitura, setErroLeitura] = useState("");
   const [erroEnvio, setErroEnvio] = useState("");
   const [sucesso, setSucesso] = useState("");
+  const chaveConsulta = JSON.stringify([
+    solicitacao.id,
+    solicitacao.ativa,
+    busca,
+    pagina,
+    paginaDisponiveis,
+    versao,
+  ]);
+  const carregando = consulta?.chave !== chaveConsulta;
+  const erroLeitura = carregando ? "" : consulta.erro;
+  const dados = consulta?.dados;
   const ativa = solicitacao.ativa !== false && dados?.ativa !== false;
+  const bloqueio = dados?.bloqueio;
+  const parcial = dados?.recomendacao === "parcial";
   const selecionadosLista = Object.values(selecionados);
   const ocupado = disabled || salvando;
 
   useEffect(() => {
     const controlador = new AbortController();
-    setCarregando(true);
-    setErroLeitura("");
     const temporizador = window.setTimeout(async () => {
       try {
         const { data } = await apiClient.get(
@@ -130,7 +282,8 @@ export function SolicitacaoIndicacoes({
           if (pagina > ultima) setPagina(ultima);
           if (paginaDisponiveis > ultimaDisponiveis)
             setPaginaDisponiveis(ultimaDisponiveis);
-          setDados(data);
+          setConsulta({ chave: chaveConsulta, dados: data, erro: "" });
+          if (!data.ativa || data.bloqueio) setSelecionados({});
           if (!data.ativa && solicitacao.ativa)
             onUpdated({
               id: solicitacao.id,
@@ -141,13 +294,14 @@ export function SolicitacaoIndicacoes({
         }
       } catch (e) {
         if (!controlador.signal.aborted)
-          setErroLeitura(
-            e.response?.data?.mensagem ||
+          setConsulta((anterior) => ({
+            chave: chaveConsulta,
+            dados: anterior?.dados,
+            erro:
+              e.response?.data?.mensagem ||
               e.response?.data?.message ||
               "Não foi possível carregar os alunos.",
-          );
-      } finally {
-        if (!controlador.signal.aborted) setCarregando(false);
+          }));
       }
     }, 250);
     return () => {
@@ -160,13 +314,9 @@ export function SolicitacaoIndicacoes({
     busca,
     pagina,
     paginaDisponiveis,
-    versao,
+    chaveConsulta,
     onUpdated,
   ]);
-
-  useEffect(() => {
-    if (solicitacao.ativa === false) setSelecionados({});
-  }, [solicitacao.ativa]);
 
   function alternar(aluno) {
     setSelecionados((anterior) => {
@@ -189,6 +339,7 @@ export function SolicitacaoIndicacoes({
       carregando ||
       erroLeitura ||
       !ativa ||
+      bloqueio ||
       !selecionadosLista.length
     )
       return;
@@ -307,7 +458,15 @@ export function SolicitacaoIndicacoes({
           {sucesso}
         </p>
       )}
-      {ativa && (
+      {ativa && bloqueio && (
+        <p
+          role="status"
+          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"
+        >
+          {bloqueio}
+        </p>
+      )}
+      {ativa && !bloqueio && (
         <form onSubmit={indicar} className="space-y-3">
           <label className="block text-xs font-medium text-gray-600">
             Buscar aluno, curso ou turma
@@ -333,26 +492,49 @@ export function SolicitacaoIndicacoes({
               <>
                 <section
                   aria-label="Alunos recomendados"
-                  className="siga-card space-y-2 border-blue-200 bg-blue-50 p-3"
+                  className="siga-card siga-card-admin space-y-3 border-blue-200 bg-blue-50/70 p-3 sm:p-4"
                 >
-                  <h4 className="text-sm font-semibold text-blue-900">
-                    Alunos recomendados ({dados.total})
-                  </h4>
-                  <p className="text-xs text-slate-600">
-                    Disponíveis que atendem ao curso, à faixa etária e ao perfil
-                    do pedido.
-                  </p>
-                  <ListaCandidatos
-                    alunos={dados.alunos}
-                    total={dados.total}
-                    pagina={pagina}
-                    tamanhoPagina={dados.tamanhoPagina}
-                    mudarPagina={setPagina}
-                    selecionados={selecionados}
-                    alternar={alternar}
-                    ocupado={ocupado}
-                    mensagemVazia="Nenhum aluno recomendado para esta busca."
-                  />
+                  <div className="flex items-center gap-2.5">
+                    <span className="shrink-0 rounded-lg bg-blue-100 p-2 text-[#0a3d7c]">
+                      <ListChecks aria-hidden="true" className="h-4 w-4" />
+                    </span>
+                    <h4 className="text-sm font-semibold text-[#0a3d7c]">
+                      {parcial ? "Perfis mais próximos" : "Alunos recomendados"}{" "}
+                      ({dados.total})
+                    </h4>
+                  </div>
+                  {dados.recomendacao === "sem-elegiveis" ? (
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      Nenhum aluno elegível. A indicação exige cadastro e
+                      matrícula disponíveis, sem vínculo ativo ou indicação
+                      anterior nesta solicitação.
+                    </p>
+                  ) : dados.recomendacao === "sem-preferencias" ? (
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      A solicitação está sem preferências de perfil. Use a lista
+                      de alunos disponíveis para selecionar.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-slate-600">
+                        {parcial
+                          ? "Mais preferências atendidas primeiro. A proximidade da faixa etária desempata quando aplicável."
+                          : "Alunos disponíveis que atendem a todas as preferências do pedido."}
+                      </p>
+                      <ListaCandidatos
+                        alunos={dados.alunos}
+                        total={dados.total}
+                        pagina={pagina}
+                        tamanhoPagina={dados.tamanhoPagina}
+                        mudarPagina={setPagina}
+                        selecionados={selecionados}
+                        alternar={alternar}
+                        ocupado={ocupado}
+                        mostrarCompatibilidade={parcial}
+                        mensagemVazia="Nenhum aluno recomendado para esta busca."
+                      />
+                    </>
+                  )}
                 </section>
                 <details className="siga-card siga-card-interativo siga-expansivel">
                   <summary className="siga-cabecalho-expansivel flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-gray-900 hover:bg-gray-50 focus-visible:outline-blue-600">

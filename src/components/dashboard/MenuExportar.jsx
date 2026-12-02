@@ -19,45 +19,54 @@ export default function MenuExportar({
   desabilitado,
 }) {
   const contexto = useRecortesDaVisao();
-  const [carregando, setCarregando] = useState(false);
+  const [gerando, setGerando] = useState("");
   const [erro, setErro] = useState("");
 
-  async function exportarPdf(evento) {
-    if (carregando || desabilitado) return;
+  async function exportarPdf() {
+    const { data: arquivo } = await apiClient.post(
+      "/admin/dashboard/relatorio",
+      {
+        visao,
+        filtro,
+        recortes: contexto?.recortes ?? recortesIniciais(visao),
+      },
+      { responseType: "blob" },
+    );
+    baixarArquivo(`siga-relatorio-${visao}-${todayInSaoPaulo()}.pdf`, arquivo);
+  }
+
+  async function exportar(evento, opcao) {
+    if (gerando || desabilitado) return;
     const menu = evento.currentTarget.closest("details");
     menu.open = false;
     menu.querySelector("summary").focus();
-    setCarregando(true);
+    setGerando(opcao.pdf ? "Gerando PDF…" : "Gerando arquivo…");
     setErro("");
     try {
-      const { data: arquivo } = await apiClient.post(
-        "/admin/dashboard/relatorio",
-        {
-          visao,
-          filtro,
-          recortes: contexto?.recortes ?? recortesIniciais(visao),
-        },
-        { responseType: "blob" },
-      );
-      baixarArquivo(
-        `siga-relatorio-${visao}-${todayInSaoPaulo()}.pdf`,
-        arquivo,
-      );
+      await opcao.acao();
     } catch {
-      setErro("Não foi possível gerar o PDF. Tente novamente.");
+      setErro(
+        opcao.pdf
+          ? "Não foi possível gerar o PDF. Tente novamente."
+          : "Não foi possível exportar o arquivo. Tente novamente.",
+      );
     } finally {
-      setCarregando(false);
+      setGerando("");
     }
   }
 
+  const itens = [
+    { rotulo: "Exportar em PDF", acao: exportarPdf, pdf: true },
+    ...opcoes,
+  ];
   return (
     <div className="max-w-full self-start xl:self-auto">
       <details className="siga-menu-expansivel relative">
         <summary
           className={`siga-cabecalho-expansivel cursor-pointer ${dashboardStyles.primaryAction}`}
-          aria-busy={carregando}
+          aria-busy={Boolean(gerando)}
         >
-          {carregando ? (
+          {gerando ? (
             <Loader2
               className="h-4 w-4 animate-spin motion-reduce:animate-none"
               aria-hidden="true"
@@ -65,34 +74,30 @@ export default function MenuExportar({
           ) : (
             <Download className="h-4 w-4" aria-hidden="true" />
           )}
-          {carregando ? "Gerando PDF…" : "Exportar"}
+          {gerando || "Exportar"}
           <ChevronDown className="siga-seta-expansao" aria-hidden="true" />
         </summary>
         <div className="siga-card siga-vidro-elevado absolute left-0 z-30 mt-2 w-48 p-1.5 xl:left-auto xl:right-0">
-          <button
-            type="button"
-            className={classeOpcao}
-            disabled={carregando || desabilitado}
-            onClick={exportarPdf}
-          >
-            <FileText className="h-4 w-4 text-[#0a3d7c]" aria-hidden="true" />
-            Exportar em PDF
-          </button>
-          {opcoes.map(({ rotulo, acao }) => (
+          {itens.map((opcao) => (
             <button
-              key={rotulo}
+              key={opcao.rotulo}
               type="button"
               className={classeOpcao}
-              disabled={desabilitado}
-              onClick={(evento) => {
-                const menu = evento.currentTarget.closest("details");
-                menu.open = false;
-                menu.querySelector("summary").focus();
-                acao();
-              }}
+              disabled={Boolean(gerando) || desabilitado}
+              onClick={(evento) => exportar(evento, opcao)}
             >
-              <Download className="h-4 w-4 text-gray-400" aria-hidden="true" />
-              {rotulo}
+              {opcao.pdf ? (
+                <FileText
+                  className="h-4 w-4 text-[#0a3d7c]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Download
+                  className="h-4 w-4 text-gray-400"
+                  aria-hidden="true"
+                />
+              )}
+              {opcao.rotulo}
             </button>
           ))}
         </div>

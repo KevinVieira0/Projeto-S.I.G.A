@@ -213,14 +213,21 @@ export default function PainelAlunoEmpresa({ selecao, onClose, onChanged }) {
                     versao={p.versao}
                     contratado={p.status === "CONTRATADO"}
                     onOcupado={setSalvando}
-                    onConflito={recarregar}
+                    onConflito={(mensagem) => {
+                      setRetorno("");
+                      setErroAcao(mensagem);
+                      recarregar();
+                    }}
                     onEnviado={(data) => {
+                      setErroAcao("");
                       setRetorno(
                         data.espelho?.falha
                           ? `Comprovante salvo. ${data.espelho.mensagem}`
                           : p.status === "CONTRATADO"
                             ? "Nova versão do comprovante salva."
-                            : "Comprovante salvo. Contratação concluída.",
+                            : data.status === "CONTRATADO"
+                              ? "Comprovante salvo. Contratação concluída."
+                              : "Comprovante salvo.",
                       );
                       recarregar();
                       onChanged?.();
