@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { selectAluno } from "@/lib/alunos/gestao";
-import { idadeAluno, matriculaCompativel } from "./requisitos";
+import { avaliarCompatibilidade, idadeAluno, normalizar } from "./requisitos";
 import { todayInSaoPaulo } from "@/lib/validations/solicitacaoSchema";
 import { estadosEmAberto, registrarParticipacao } from "./participacoes";
 import {
@@ -192,35 +192,24 @@ export async function listarIndicacoes(prisma, id, parametros = {}) {
     paginaDisponiveis,
     tamanhoPagina,
   };
-  if (!solicitacao.ativa)
+  const bloqueio =
+    solicitacao.ativa && !solicitacao.empresa?.ativa
+      ? "A empresa precisa estar ativa para receber indicações."
+      : null;
+  if (!solicitacao.ativa || bloqueio)
     return {
       ...estado,
+      bloqueio,
       alunos: [],
       disponiveis: [],
       total: 0,
       totalDisponiveis: 0,
     };
-  const where = {
-    ...filtrosDisponibilidade(
+  const matriculas = await prisma.matricula.findMany({
+    where: filtrosDisponibilidade(
       id,
       indicacoes.map((item) => item.alunoId),
     ),
-    ...(busca
-      ? {
-          OR: [
-            { aluno: { nome: { contains: busca, mode: "insensitive" } } },
-            {
-              turma: {
-                curso: { nome: { contains: busca, mode: "insensitive" } },
-              },
-            },
-            { turma: { codigo: { contains: busca, mode: "insensitive" } } },
-          ],
-        }
-      : {}),
-  };
-  const matriculas = await prisma.matricula.findMany({
-    where,
     orderBy: [{ aluno: { nome: "asc" } }, { id: "asc" }],
     select: {
       id: true,
@@ -238,29 +227,77 @@ export async function listarIndicacoes(prisma, id, parametros = {}) {
     },
   });
   const hoje = todayInSaoPaulo();
+  const termoBusca = normalizar(busca);
   const alunosPorId = new Map();
+  let temCompleta = false;
+  let temPreferencias = false;
   for (const matricula of matriculas) {
-    const recomendado = matriculaCompativel(solicitacao, matricula, hoje);
-    const anterior = alunosPorId.get(matricula.alunoId);
-    if (!anterior || (!anterior.recomendado && recomendado)) {
-      alunosPorId.set(matricula.alunoId, {
+    const { aluno, alunoId, turma } = matricula;
+    const idade = idadeAluno(aluno, hoje);
+    const compatibilidade = avaliarCompatibilidade(
+      solicitacao,
+      matricula,
+      idade,
+    );
+    const recomendado = compatibilidade.percentual === 100;
+    temCompleta ||= recomendado;
+    temPreferencias ||= compatibilidade.total > 0;
+
+    if (
+      termoBusca &&
+      ![aluno.nome, turma.curso.nome, turma.codigo].some((valor) =>
+        normalizar(valor).includes(termoBusca),
+      )
+    )
+      continue;
+
+    const anterior = alunosPorId.get(alunoId);
+    if (
+      !anterior ||
+      compatibilidade.atendidas > anterior.compatibilidade.atendidas
+    ) {
+      alunosPorId.set(alunoId, {
         matriculaId: matricula.id,
-        alunoId: matricula.alunoId,
-        nome: matricula.aluno.nome,
-        idade: idadeAluno(matricula.aluno, hoje),
-        curso: matricula.turma.curso.nome,
-        turma: matricula.turma.codigo,
-        periodo: matricula.turma.turno,
+        alunoId,
+        nome: aluno.nome,
+        idade,
+        curso: turma.curso.nome,
+        turma: turma.codigo,
+        periodo: turma.turno,
         recomendado,
+        compatibilidade,
       });
     }
   }
   const disponiveis = [...alunosPorId.values()];
-  const recomendados = disponiveis.filter((aluno) => aluno.recomendado);
+  let recomendacao = "sem-elegiveis";
+  let recomendados = [];
+  if (temCompleta) {
+    recomendacao = "completa";
+    recomendados = disponiveis.filter((aluno) => aluno.recomendado);
+  } else if (temPreferencias) {
+    recomendacao = "parcial";
+    recomendados = [...disponiveis].sort((a, b) => {
+      const diferenca =
+        b.compatibilidade.atendidas - a.compatibilidade.atendidas;
+      if (diferenca) return diferenca;
+
+      const distanciaA = Math.abs(
+        a.compatibilidade.distanciaFaixaEtaria ?? Infinity,
+      );
+      const distanciaB = Math.abs(
+        b.compatibilidade.distanciaFaixaEtaria ?? Infinity,
+      );
+      return distanciaA === distanciaB ? 0 : distanciaA - distanciaB;
+    });
+  } else if (matriculas.length) {
+    recomendacao = "sem-preferencias";
+  }
   const paginar = (alunos, numero) =>
     alunos.slice((numero - 1) * tamanhoPagina, numero * tamanhoPagina);
   return {
     ...estado,
+    recomendacao,
     total: recomendados.length,
     totalDisponiveis: disponiveis.length,
     alunos: paginar(recomendados, pagina),

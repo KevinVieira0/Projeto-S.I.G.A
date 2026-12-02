@@ -4,9 +4,11 @@ import {
   ordenarAlunosDaTabela,
 } from "@/lib/alunos/filtrosTabela";
 import {
+  colunasDaTabelaDeEmpresas,
   filtrarEmpresasDaTabela,
-  ordemDaTabelaDeEmpresas,
-  statusDasEmpresas,
+  filtroTabelaEmpresasSchema,
+  opcoesContribuinte,
+  ordenarEmpresasDaTabela,
 } from "@/lib/empresas/filtrosTabela";
 import {
   consultarIndicadoresAlunos,
@@ -69,12 +71,7 @@ export const relatorioSchema = z
       .object({
         visao: z.literal("empresas"),
         recortes,
-        filtro: z
-          .object({
-            busca: busca.max(150),
-            status: z.enum(statusDasEmpresas),
-          })
-          .strict(),
+        filtro: filtroTabelaEmpresasSchema,
       })
       .strict(),
   ])
@@ -186,8 +183,8 @@ async function dadosDosAlunos(prisma, filtro, recortes, agora) {
 
 async function dadosDasEmpresas(prisma, filtro, recortes, agora) {
   const selecionadas = await prisma.empresa.findMany({
-    where: filtrarEmpresasDaTabela(filtro.busca, filtro.status),
-    orderBy: ordemDaTabelaDeEmpresas,
+    where: filtrarEmpresasDaTabela(filtro),
+    orderBy: ordenarEmpresasDaTabela(filtro),
     select: {
       id: true,
       razaoSocial: true,
@@ -220,6 +217,15 @@ async function dadosDasEmpresas(prisma, filtro, recortes, agora) {
     filtros: [
       `Busca: ${filtro.busca || "sem termo de busca"}`,
       `Situação cadastral: ${rotuloEmpresa[filtro.status]}`,
+      ...colunasDaTabelaDeEmpresas.flatMap(({ key, label }) => {
+        if (key === "contribuinte") {
+          const opcao = opcoesContribuinte.find(
+            ({ valor }) => valor === filtro.contribuinte,
+          );
+          return opcao ? [`${label}: ${opcao.rotulo}`] : [];
+        }
+        return filtro[key] ? [`${label}: ${filtro[key]}`] : [];
+      }),
     ],
     tabela: {
       titulo: "Empresas no recorte",

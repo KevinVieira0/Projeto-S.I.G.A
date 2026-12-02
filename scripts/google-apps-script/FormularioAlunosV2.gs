@@ -3,6 +3,7 @@ const SIGA_V2 = {
   PLANILHA: "1UqoayqnZTjNH6jaCmoMMcz5bgz_hQ2ysH2oAWH1W4Ms",
   PLANILHA_ANTIGA: "1MdoPEiTLZ3axcvvWLDdFqqocgCgl8CBvFM4gaqoBh5U",
   RECEBIMENTOS: "Recebimentos Alunos",
+  MODO_TESTE_CPF: false,
   GENEROS: ["Feminino", "Masculino"],
   CABECALHOS: [
     "ID Envio",
@@ -460,7 +461,9 @@ function textoSeguroV2_(valor) {
 function documentoV2_(valor, tipo) {
   const documento = String(valor || "").replace(/\D/g, "");
   const size = tipo === "CPF" ? 11 : 14;
-  if (documento.length !== size || /^(\d)\1+$/.test(documento)) return false;
+  if (documento.length !== size) return false;
+  if (tipo === "CPF" && SIGA_V2.MODO_TESTE_CPF === true) return true;
+  if (/^(\d)\1+$/.test(documento)) return false;
   const digito = (base) => {
     let peso = tipo === "CPF" ? base.length + 1 : base.length - 7;
     let soma = 0;

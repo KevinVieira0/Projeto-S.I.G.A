@@ -26,15 +26,17 @@ export function useSincronizacaoAlunos({
     try {
       const dados = await sincronizarAlunosDaPlanilha();
       setResposta(dados);
-      setUltimaSincronizacao(new Date());
-      if (!dados.desativada)
+      if (!dados.desativada) {
+        setUltimaSincronizacao(new Date());
         window.dispatchEvent(new Event("alunos:sincronizados"));
+      }
     } catch (erroCapturado) {
       const mensagem =
         erroCapturado.response?.data?.erro ||
         erroCapturado.response?.data?.mensagem ||
         erroCapturado.message ||
         "Não foi possível atualizar os alunos.";
+      setResposta(null);
       setErro(mensagem);
     } finally {
       setCarregando(false);
@@ -50,7 +52,10 @@ export function useSincronizacaoAlunos({
         return;
       }
       const tempoDesdeUltimaExecucao = Date.now() - ultimaExecucaoRef.current;
-      if (ultimaExecucaoRef.current !== 0 && tempoDesdeUltimaExecucao < intervaloMs) {
+      if (
+        ultimaExecucaoRef.current !== 0 &&
+        tempoDesdeUltimaExecucao < intervaloMs
+      ) {
         return;
       }
       void sincronizar();
@@ -66,5 +71,11 @@ export function useSincronizacaoAlunos({
       document.removeEventListener("visibilitychange", executarAutomaticamente);
     };
   }, [automatico, intervaloMs, sincronizar]);
-  return { sincronizar, isLoading: carregando, resposta, erro, ultimaSincronizacao };
+  return {
+    sincronizar,
+    isLoading: carregando,
+    resposta,
+    erro,
+    ultimaSincronizacao,
+  };
 }

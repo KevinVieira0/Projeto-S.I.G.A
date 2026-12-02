@@ -11,6 +11,7 @@ import {
   INTERVALO_SINCRONIZACAO_MS,
   useSincronizacaoAlunos,
 } from "@/hooks/useSincronizacaoAlunos";
+import { dashboardStyles } from "./DashboardCard";
 
 export default function StudentSyncNotification() {
   const {
@@ -18,18 +19,16 @@ export default function StudentSyncNotification() {
     resposta,
     erro,
     ultimaSincronizacao,
+    sincronizar,
   } = useSincronizacaoAlunos({
     automatico: true,
     intervaloMs: INTERVALO_SINCRONIZACAO_MS,
   });
-  const possuiErros =
-    Boolean(resposta?.recebimentos?.erro) ||
-    resposta?.recebimentos?.alterados > 0 ||
-    resposta?.recebimentos?.alunos?.invalidos > 0 ||
-    resposta?.recebimentos?.alunos?.falhas > 0 ||
-    resposta?.recebimentos?.empresas?.invalidos > 0 ||
-    resposta?.recebimentos?.empresas?.falhas > 0 ||
-    resposta?.recebimentos?.espelho?.falha;
+  const recebimentos = resposta?.recebimentos;
+  const pendencias = recebimentos?.pendencias || [];
+  const recusados =
+    (recebimentos?.alunos.invalidos || 0) +
+    (recebimentos?.empresas.invalidos || 0);
   const minutos = Math.round(INTERVALO_SINCRONIZACAO_MS / 60_000);
   let titulo = "Sincronização automática ativa";
   let descricao = `Atualização a cada ${minutos} minutos`;
@@ -45,18 +44,24 @@ export default function StudentSyncNotification() {
     descricao = "Clique para visualizar o erro";
     corBolinha = "bg-red-500";
     Icone = AlertCircle;
-  } else if (resposta && possuiErros) {
+  } else if (resposta?.desativada) {
+    titulo = "Integração desativada";
+    descricao = resposta.mensagem;
+  } else if (pendencias.length) {
     titulo = "Sincronização com pendências";
-    descricao = "Algumas linhas possuem erros";
+    descricao = pendencias[0];
     corBolinha = "bg-amber-500";
     Icone = AlertCircle;
-  } else if (resposta) {
-    titulo = resposta?.desativada
-      ? "Integração desativada"
-      : "Cadastros atualizados";
-    descricao = ultimaSincronizacao
-      ? `Atualizado às ${formatarHorario(ultimaSincronizacao)}`
-      : "Sincronização concluída";
+  } else if (recebimentos?.espelho.desativado) {
+    titulo = "Cadastros processados";
+    descricao = "Espelhamento desativado";
+  } else if (recebimentos) {
+    titulo = "Cadastros atualizados";
+    descricao = recusados
+      ? `${recusados} ${recusados === 1 ? "envio recusado" : "envios recusados"} · veja os detalhes`
+      : ultimaSincronizacao
+        ? `Atualizado às ${formatarHorario(ultimaSincronizacao)}`
+        : "Sincronização concluída";
     corBolinha = "bg-emerald-500";
     Icone = CheckCircle2;
   }
@@ -120,7 +125,7 @@ export default function StudentSyncNotification() {
 
             {ultimaSincronizacao && (
               <div className="min-w-0 grow basis-44 rounded-lg bg-slate-50 px-3 py-2.5">
-                <dt className="text-xs text-gray-600">Última sincronização</dt>
+                <dt className="text-xs text-gray-600">Última verificação</dt>
 
                 <dd className="mt-1 text-sm font-medium text-gray-700">
                   {formatarDataHora(ultimaSincronizacao)}
@@ -135,20 +140,40 @@ export default function StudentSyncNotification() {
             </div>
           )}
 
-          {resposta?.recebimentos && (
+          {recebimentos && (
             <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
-              {resposta.recebimentos.erro ||
-                `${resposta.recebimentos.alunos?.criados || 0} alunos criados e ${resposta.recebimentos.alunos?.atualizados || 0} atualizados. ${resposta.recebimentos.empresas?.criados || 0} empresas criadas e ${resposta.recebimentos.empresas?.atualizados || 0} atualizadas. ${(resposta.recebimentos.alunos?.invalidos || 0) + (resposta.recebimentos.empresas?.invalidos || 0)} envios inválidos. ${(resposta.recebimentos.alunos?.falhas || 0) + (resposta.recebimentos.empresas?.falhas || 0)} falhas de processamento. ${resposta.recebimentos.alterados} respostas alteradas na origem precisam de um novo envio.`}
+              {recebimentos.alunos.criados} alunos criados e{" "}
+              {recebimentos.alunos.atualizados} atualizados.{" "}
+              {recebimentos.empresas.criados} empresas criadas e{" "}
+              {recebimentos.empresas.atualizados} atualizadas.
             </p>
           )}
-
-          {resposta?.recebimentos?.espelho?.falha && (
-            <p
-              role="alert"
-              className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800"
-            >
-              {resposta.recebimentos.espelho.mensagem}
+          {recusados > 0 && (
+            <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+              {recusados}{" "}
+              {recusados === 1
+                ? "envio recusado por dados inválidos."
+                : "envios recusados por dados inválidos."}{" "}
+              Confira a coluna Erros nas abas de recebimentos e envie uma nova
+              resposta para corrigir os dados.
             </p>
+          )}
+          {pendencias.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 rounded-lg bg-amber-50 px-7 py-3 text-xs text-amber-800">
+              {pendencias.map((pendencia) => (
+                <li key={pendencia}>{pendencia}</li>
+              ))}
+            </ul>
+          )}
+          {(erro || pendencias.length > 0) && (
+            <button
+              type="button"
+              className={`${dashboardStyles.secondaryAction} mt-3`}
+              disabled={carregando}
+              onClick={sincronizar}
+            >
+              Tentar sincronizar novamente
+            </button>
           )}
           {!resposta && !erro && (
             <p className="mt-3 text-xs leading-relaxed text-gray-500">

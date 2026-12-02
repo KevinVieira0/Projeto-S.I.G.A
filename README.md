@@ -46,6 +46,7 @@ ADMIN_INITIAL_PASSWORD="SUBSTITUA_POR_UMA_SENHA"
 EMPRESA_TEST_PASSWORD="SUBSTITUA_POR_OUTRA_SENHA"
 GOOGLE_SHEETS_RECEBIMENTOS_AUTO="false"
 GOOGLE_SHEETS_ESPELHO_AUTO="false"
+GOOGLE_SHEETS_MODO_TESTE_CPF="false"
 NEXT_PUBLIC_MODO_TESTE="false"
 VALIDAR_CPF="true"
 ```
@@ -61,6 +62,7 @@ VALIDAR_CPF="true"
 | `APP_ORIGIN` | Origem pública exata para a verificação de origem, como `https://siga.example.test`. Configure quando uma origem explícita for necessária. |
 | `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_SHEETS_ACADEMICO_ID` | Caminho do JSON da conta de serviço e ID da planilha acadêmica. Opcionais para trabalhar sem a integração. |
 | `GOOGLE_SHEETS_RECEBIMENTOS_AUTO`, `GOOGLE_SHEETS_ESPELHO_AUTO` | Ativam o processamento automático no painel e o espelhamento da base na planilha. |
+| `GOOGLE_SHEETS_MODO_TESTE_CPF` | Aceita CPF fictício de 11 dígitos em novos envios de alunos na homologação. Para o formulário usar a mesma regra de validação, configure `SIGA_V2.MODO_TESTE_CPF` no Apps Script de homologação. |
 | `NEXT_PUBLIC_MODO_TESTE`, `VALIDAR_CPF` | Opções de desenvolvimento para preencher dados fictícios no cadastro administrativo de alunos e controlar a validação do dígito verificador do CPF. |
 | `SIGA_HOMOLOGACAO` | Com `true`, usa `.next-homologacao` como diretório de build do Next. |
 

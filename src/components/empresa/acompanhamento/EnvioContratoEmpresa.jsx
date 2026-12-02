@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { FolderOpen, Upload } from "lucide-react";
 import { apiClient } from "@/lib/api/axiosClient";
 import { estilosEmpresa } from "./base";
 
@@ -22,17 +22,25 @@ export default function EnvioContratoEmpresa({
   const enviandoRef = useRef(false);
   const campoId = useId();
   function selecionar(evento) {
-    const proximo = evento.target.files?.[0] || null;
+    const proximo = evento.currentTarget.files?.[0];
+    if (!proximo) return;
+    evento.currentTarget.value = "";
     setConfirmado(false);
     setErro("");
-    if (proximo && (proximo.size === 0 || proximo.size > 5 * 1024 * 1024)) {
+    setArquivo(null);
+    envioRef.current = null;
+    if (proximo.size === 0 || proximo.size > 5 * 1024 * 1024) {
       setErro("Selecione um arquivo de até 5 MB.");
-      setArquivo(null);
-      evento.target.value = "";
       return;
     }
+    if (!globalThis.crypto?.randomUUID) {
+      setErro(
+        "Abra o S.I.G.A. pelo endereço HTTPS ou localhost para preparar o envio.",
+      );
+      return;
+    }
+    envioRef.current = globalThis.crypto.randomUUID();
     setArquivo(proximo);
-    envioRef.current = proximo ? crypto.randomUUID() : null;
   }
   async function enviar(evento) {
     evento.preventDefault();
@@ -52,14 +60,14 @@ export default function EnvioContratoEmpresa({
       });
       setArquivo(null);
       setConfirmado(false);
-      entradaRef.current.value = "";
+      envioRef.current = null;
       onEnviado(data);
     } catch (falha) {
-      setErro(
+      const mensagem =
         falha.response?.data?.mensagem ||
-          "Não foi possível enviar. Tente novamente com o mesmo arquivo.",
-      );
-      if (falha.response?.status === 409) onConflito();
+        "Não foi possível enviar. Tente novamente com o mesmo arquivo.";
+      if (falha.response?.status === 409) onConflito(mensagem);
+      else setErro(mensagem);
     } finally {
       enviandoRef.current = false;
       setSalvando(false);
@@ -87,22 +95,41 @@ export default function EnvioContratoEmpresa({
           PDF, JPG ou PNG de até 5 MB.
         </p>
       </div>
-      <label
-        htmlFor={campoId}
-        className="block text-xs font-medium text-slate-700"
-      >
-        Contrato ou comprovante
-      </label>
-      <input
-        ref={entradaRef}
-        id={campoId}
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png"
-        onChange={selecionar}
-        disabled={salvando}
-        aria-describedby={`${campoId}-ajuda`}
-        className="block w-full min-w-0 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-orange-50 file:px-3 file:py-2.5 file:font-medium file:text-orange-800"
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          ref={entradaRef}
+          id={campoId}
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png"
+          onChange={selecionar}
+          disabled={salvando}
+          hidden
+        />
+        <button
+          type="button"
+          className={estilosEmpresa.secundario}
+          aria-describedby={`${campoId}-ajuda ${campoId}-arquivo`}
+          disabled={salvando}
+          onClick={() => entradaRef.current?.click()}
+        >
+          <FolderOpen className="h-4 w-4" aria-hidden="true" />
+          Selecionar contrato
+        </button>
+        <p
+          id={`${campoId}-arquivo`}
+          role="status"
+          className="min-w-0 break-all text-xs text-slate-600"
+        >
+          {arquivo ? (
+            <>
+              <strong>{arquivo.name}</strong> ·{" "}
+              {salvando ? "Enviando" : "Selecionado, aguardando envio"}
+            </>
+          ) : (
+            "Nenhum arquivo selecionado"
+          )}
+        </p>
+      </div>
       <label className="flex items-start gap-3 text-sm leading-6 text-slate-700">
         <input
           type="checkbox"

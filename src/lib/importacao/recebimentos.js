@@ -57,6 +57,8 @@ export class ErroRecebimento extends Error {
 export function prepararRecebimentos(abas, tipo, hoje = todayInSaoPaulo()) {
   const nome =
     tipo === "ALUNO" ? "Recebimentos Alunos" : "Recebimentos Empresas";
+  const aceitarCpfDeTeste =
+    tipo === "ALUNO" && process.env.GOOGLE_SHEETS_MODO_TESTE_CPF === "true";
   const linhasOriginais = abas[nome];
   // Aceita o cabeçalho anterior enquanto o Apps Script recebe a atualização.
   const linhas = Array.isArray(linhasOriginais)
@@ -133,10 +135,12 @@ export function prepararRecebimentos(abas, tipo, hoje = todayInSaoPaulo()) {
         return valor;
       };
       const documento = tipo === "ALUNO" ? "CPF" : "CNPJ";
-      if (!documentoValido(camposInformados[documento], documento))
+      const valorDocumento = camposInformados[documento];
+      const cpfDeTeste = aceitarCpfDeTeste && /^\d{11}$/.test(valorDocumento);
+      if (!cpfDeTeste && !documentoValido(valorDocumento, documento))
         erros.push(`${documento} inválido`);
       const dados = {
-        documento: camposInformados[documento].replace(/\D/g, ""),
+        documento: valorDocumento.replace(/\D/g, ""),
         nome: texto(
           tipo === "ALUNO" ? "Nome completo" : "Razão social",
           tipo === "ALUNO" ? 150 : 255,
