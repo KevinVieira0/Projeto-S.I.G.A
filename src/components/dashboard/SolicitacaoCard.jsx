@@ -10,16 +10,26 @@ import {
   rotuloEncerramento,
 } from "@/lib/dashboard/solicitacoesResumo";
 
-export function SolicitacaoCard({ solicitacao, onSelect }) {
+export function SolicitacaoCard({ solicitacao, nova, onSelect }) {
   const situacao = obterSituacao(situacaoSolicitacao(solicitacao));
   const empresa = solicitacao.empresa?.razaoSocial || "Empresa não informada";
 
   return (
-    <article className="siga-card siga-card-interativo flex flex-col p-4">
+    <article
+      className="siga-card siga-card-interativo flex flex-col p-4"
+      data-nova={nova || undefined}
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-          #{String(solicitacao.id).slice(0, 8)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+            #{String(solicitacao.id).slice(0, 8)}
+          </span>
+          {nova && (
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+              Nova
+            </span>
+          )}
+        </div>
         <span
           className={`rounded-full border px-2 py-0.5 text-xs font-medium ${situacao.seloClasse}`}
         >

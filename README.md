@@ -40,6 +40,7 @@ Preencha o `.env` local com os valores do banco e com o segredo gerado. Os valor
 DATABASE_URL="postgresql://siga_dev:SENHA_LOCAL@localhost:5432/siga_local?schema=public"
 DIRECT_URL="postgresql://siga_dev:SENHA_LOCAL@localhost:5432/siga_local?schema=public"
 AUTH_SECRET="SUBSTITUA_PELO_SEGREDO_GERADO"
+EMPRESA_CREDENCIAIS_CHAVE=""
 ADMIN_INITIAL_NAME="Coordenação de teste"
 ADMIN_INITIAL_EMAIL="coordenacao@example.test"
 ADMIN_INITIAL_PASSWORD="SUBSTITUA_POR_UMA_SENHA"
@@ -56,6 +57,7 @@ VALIDAR_CPF="true"
 | `DATABASE_URL` | Conexão da aplicação e do seed. |
 | `DIRECT_URL` | Conexão do Prisma CLI para migrations. Aponte para o mesmo banco da aplicação. |
 | `AUTH_SECRET` | Segredo com pelo menos 32 caracteres para assinar as sessões. |
+| `EMPRESA_CREDENCIAIS_CHAVE` | Chave opcional de 32 bytes em hexadecimal para a cópia criptografada das senhas de empresas. |
 | `ADMIN_INITIAL_NAME`, `ADMIN_INITIAL_EMAIL`, `ADMIN_INITIAL_PASSWORD` | Credenciais e nome do administrador inicial criado pelo seed. |
 | `EMPRESA_TEST_PASSWORD` | Senha atribuída pelo seed às empresas que ele prepara. |
 | `NEXT_PUBLIC_API_URL` | Base do cliente HTTP. O padrão é `/api` na mesma origem. |
@@ -67,6 +69,8 @@ VALIDAR_CPF="true"
 | `SIGA_HOMOLOGACAO` | Com `true`, usa `.next-homologacao` como diretório de build do Next. |
 
 Codifique caracteres especiais das senhas nas URLs do PostgreSQL. Se usar Neon em um ambiente autorizado pela equipe, use a URL da aplicação com pooler quando apropriado e a URL direta para as migrations, com SSL conforme a configuração do banco. Guarde `.env` e a chave da conta Google fora do Git.
+
+Para habilitar a consulta de senhas em **Gestão → Empresas**, gere uma chave exclusiva com o comando acima, configure `EMPRESA_CREDENCIAIS_CHAVE` no servidor e aplique a migration `20261208140000_credenciais_empresas` no banco desse ambiente. Preserve a chave entre reinicializações e deploys. As senhas definidas no painel ficam disponíveis para consulta quando a chave e a tabela estiverem configuradas. Para uma empresa já cadastrada, use **Registrar senha atual** com a senha em uso. O registro preserva o login e as sessões existentes.
 
 ### Preparar e iniciar
 

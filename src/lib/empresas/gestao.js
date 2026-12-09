@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { hash } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import { isValidCnpjFormat, onlyDigits } from "@/lib/validations/cnpjUtils";
+import { obterChaveCredenciais, salvarCopiaDaSenha } from "./credenciais";
 
 export class ErroGestaoEmpresa extends Error {
   constructor(mensagem, status = 400) {
@@ -142,6 +144,52 @@ export function conferirIdEmpresa(id) {
     throw new ErroGestaoEmpresa("Identificador de empresa inválido.");
 }
 
+async function comCadastroAtual(prisma, administradorId, id, versao, executar) {
+  return prisma.$transaction(
+    async (transacao) => {
+      await iniciarCadastro(transacao, administradorId);
+      const empresa = await transacao.empresa.findUnique({
+        where: { id },
+        select: {
+          atualizadoEm: true,
+          ativa: true,
+          autorizada: true,
+          senhaHash: true,
+        },
+      });
+      if (!empresa) throw new ErroGestaoEmpresa("Empresa não encontrada.", 404);
+      if (empresa.atualizadoEm.toISOString() !== versao)
+        throw new ErroGestaoEmpresa(
+          "A empresa mudou após abrir a tela. Recarregue o cadastro antes de editar novamente.",
+          409,
+        );
+      return executar(transacao, empresa);
+    },
+    { timeout: 30000, maxWait: 10000 },
+  );
+}
+
+async function guardarSenha(
+  transacao,
+  id,
+  senhaHash,
+  senha,
+  chave = obterChaveCredenciais(),
+) {
+  if (!chave) return false;
+  try {
+    await salvarCopiaDaSenha(transacao, chave, id, senhaHash, senha);
+    return true;
+  } catch (erro) {
+    if (erro.code === "P2021")
+      throw new ErroGestaoEmpresa(
+        "O armazenamento de credenciais ainda não está disponível.",
+        503,
+      );
+    throw erro;
+  }
+}
+
 export async function editarEmpresa(prisma, administradorId, id, entrada) {
   conferirIdEmpresa(id);
   const validacao = empresaSchema.safeParse(entrada);
@@ -153,20 +201,13 @@ export async function editarEmpresa(prisma, administradorId, id, entrada) {
       "Ative a empresa antes de configurar o acesso.",
     );
   const senhaHash = senhaAcesso ? await hash(senhaAcesso, 12) : null;
-  return prisma.$transaction(
+  return comCadastroAtual(
+    prisma,
+    administradorId,
+    id,
+    versao,
     async (transacao) => {
-      await iniciarCadastro(transacao, administradorId);
-      const empresa = await transacao.empresa.findUnique({
-        where: { id },
-        select: { atualizadoEm: true },
-      });
-      if (!empresa) throw new ErroGestaoEmpresa("Empresa não encontrada.", 404);
-      if (empresa.atualizadoEm.toISOString() !== versao)
-        throw new ErroGestaoEmpresa(
-          "A empresa mudou após abrir a tela. Recarregue o cadastro antes de editar novamente.",
-          409,
-        );
-      return transacao.empresa.update({
+      const empresa = await transacao.empresa.update({
         where: { id },
         data: {
           ...dados,
@@ -174,7 +215,91 @@ export async function editarEmpresa(prisma, administradorId, id, entrada) {
         },
         select: camposEmpresa,
       });
+      if (senhaHash) await guardarSenha(transacao, id, senhaHash, senhaAcesso);
+      return empresa;
     },
-    { timeout: 30000, maxWait: 10000 },
+  );
+}
+
+const redefinicaoSenhaSchema = z
+  .object({
+    versao: z.string().datetime(),
+    confirmado: z.literal(true),
+  })
+  .strict();
+
+export async function redefinirSenhaEmpresa(
+  prisma,
+  administradorId,
+  id,
+  entrada,
+) {
+  conferirIdEmpresa(id);
+  const validacao = redefinicaoSenhaSchema.safeParse(entrada);
+  if (!validacao.success)
+    throw new ErroGestaoEmpresa("Confirme a redefinição no perfil da empresa.");
+
+  const senhaProvisoria = randomBytes(18).toString("base64url");
+  const senhaHash = await hash(senhaProvisoria, 12);
+  return comCadastroAtual(
+    prisma,
+    administradorId,
+    id,
+    validacao.data.versao,
+    async (transacao, { ativa }) => {
+      if (!ativa)
+        throw new ErroGestaoEmpresa(
+          "Ative a empresa antes de configurar o acesso.",
+        );
+      const empresa = await transacao.empresa.update({
+        where: { id },
+        data: { senhaHash, autorizada: true },
+        select: { atualizadoEm: true },
+      });
+      const consultaDisponivel = await guardarSenha(
+        transacao,
+        id,
+        senhaHash,
+        senhaProvisoria,
+      );
+      return {
+        senhaProvisoria,
+        versao: empresa.atualizadoEm.toISOString(),
+        consultaDisponivel,
+      };
+    },
+  );
+}
+
+export async function registrarSenhaAtual(
+  prisma,
+  administradorId,
+  id,
+  { senha, versao },
+) {
+  conferirIdEmpresa(id);
+  const chave = obterChaveCredenciais();
+  if (!chave)
+    throw new ErroGestaoEmpresa(
+      "O armazenamento de credenciais ainda não está disponível.",
+      503,
+    );
+  return comCadastroAtual(
+    prisma,
+    administradorId,
+    id,
+    versao,
+    async (transacao, empresa) => {
+      if (!empresa.autorizada || !empresa.senhaHash)
+        throw new ErroGestaoEmpresa(
+          "A empresa ainda não tem uma senha de acesso configurada.",
+        );
+      if (!(await compare(senha, empresa.senhaHash)))
+        throw new ErroGestaoEmpresa(
+          "A senha informada não confere com a senha atual da empresa.",
+        );
+      await guardarSenha(transacao, id, empresa.senhaHash, senha, chave);
+      return { estado: "disponivel" };
+    },
   );
 }

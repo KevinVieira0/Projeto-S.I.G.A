@@ -18,10 +18,12 @@ import {
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/context/AuthContext";
+import { useVisualizacoesSolicitacoes } from "@/context/VisualizacoesSolicitacoes";
 import LogoutButton from "@/components/login/LogoutButton";
 import logoSenai from "../../../public/images/Logo-SENAI.png";
 import estilos from "./Sidebar.module.css";
 
+const ROTA_SOLICITACOES = "/admin/solicitacoes";
 const GRUPOS = [
   {
     titulo: "Painel",
@@ -34,7 +36,7 @@ const GRUPOS = [
       },
       {
         rotulo: "Solicitações",
-        href: "/admin/solicitacoes",
+        href: ROTA_SOLICITACOES,
         Icone: ClipboardList,
         termos: "pedidos indicações vagas histórico",
       },
@@ -133,6 +135,7 @@ function obterSaudacao() {
 export default function Sidebar() {
   const caminhoAtual = usePathname();
   const { session: sessao } = useAuth();
+  const { totalNaoVisualizadas } = useVisualizacoesSolicitacoes();
   const nome = sessao?.dados?.nome || "Administrador";
   const email = sessao?.dados?.email || "";
   const primeiroNome = nome.trim().split(/\s+/)[0];
@@ -466,37 +469,58 @@ export default function Sidebar() {
                   {titulo}
                 </h2>
                 <ul aria-label={titulo} className={estilos.itens}>
-                  {itens.map(({ rotulo, href, Icone }) => (
-                    <li key={href}>
-                      <Link
-                        href={href}
-                        className={estilos.link}
-                        aria-label={rotulo}
-                        aria-current={
-                          caminhoAtual === href ||
-                          caminhoAtual?.startsWith(href + "/")
-                            ? "page"
-                            : undefined
-                        }
-                        onClick={aoNavegar}
-                        onPointerEnter={(evento) => {
-                          if (evento.pointerType === "mouse")
-                            mostrarDica(evento.currentTarget, rotulo);
-                        }}
-                        onPointerLeave={() => setDica(null)}
-                        onFocus={(evento) => {
-                          if (evento.currentTarget.matches(":focus-visible"))
-                            mostrarDica(evento.currentTarget, rotulo);
-                        }}
-                        onBlur={() => setDica(null)}
-                      >
-                        <Icone size={18} aria-hidden="true" />
-                        <span className={estilos.rotuloLink} aria-hidden="true">
-                          {rotulo}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
+                  {itens.map(({ rotulo, href, Icone }) => {
+                    const ativa =
+                      caminhoAtual === href ||
+                      caminhoAtual?.startsWith(href + "/");
+                    const total =
+                      href === ROTA_SOLICITACOES && !ativa
+                        ? totalNaoVisualizadas
+                        : 0;
+                    const descricao = total
+                      ? `${total} ${total === 1 ? "nova solicitação" : "novas solicitações"}`
+                      : undefined;
+                    return (
+                      <li key={href}>
+                        <Link
+                          href={href}
+                          className={estilos.link}
+                          aria-label={rotulo}
+                          aria-description={descricao}
+                          data-notificacoes={total || undefined}
+                          aria-current={ativa ? "page" : undefined}
+                          onClick={aoNavegar}
+                          onPointerEnter={(evento) => {
+                            if (evento.pointerType === "mouse")
+                              mostrarDica(evento.currentTarget, rotulo);
+                          }}
+                          onPointerLeave={() => setDica(null)}
+                          onFocus={(evento) => {
+                            if (evento.currentTarget.matches(":focus-visible"))
+                              mostrarDica(evento.currentTarget, rotulo);
+                          }}
+                          onBlur={() => setDica(null)}
+                        >
+                          <Icone size={18} aria-hidden="true" />
+                          <span
+                            className={estilos.rotuloLink}
+                            aria-hidden="true"
+                          >
+                            {rotulo}
+                          </span>
+                          {total > 0 && (
+                            <span
+                              className={estilos.badgeSolicitacoes}
+                              title={descricao}
+                              aria-hidden="true"
+                            >
+                              {total > 99 ? "99+" : total}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))}

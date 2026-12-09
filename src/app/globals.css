@@ -82,6 +82,12 @@
     border-top-color: var(--siga-foco-card);
   }
 
+  .siga-card[data-nova="true"] {
+    --siga-borda-card: #d9919a;
+    --siga-foco-card: #b84c59;
+    --siga-brilho-card: rgb(177 44 62 / 13%);
+  }
+
   .siga-card-empresa {
     --siga-acento-card: #a64a15;
     --siga-borda-card: #e4cfc1;
