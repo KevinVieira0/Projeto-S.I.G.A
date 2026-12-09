@@ -29,7 +29,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
-  const [redefinindoSenha, setRedefinindoSenha] = useState(false);
+  const [credenciaisOcupadas, setCredenciaisOcupadas] = useState(false);
   const recarregar = useCallback(() => setVersao((valor) => valor + 1), []);
   useEffect(() => {
     const controlador = new AbortController();
@@ -59,7 +59,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
       titulo={empresa?.razaoSocial || "Detalhes da empresa"}
       nome={empresa?.razaoSocial}
       subtitulo={empresa && formatarCnpj(empresa.cnpj)}
-      ocupado={redefinindoSenha}
+      ocupado={credenciaisOcupadas}
       onClose={onClose}
     >
       {({ fechar, fechando }) => (
@@ -124,7 +124,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
                       </div>
                       <button
                         className={dashboardStyles.secondaryAction}
-                        disabled={fechando || redefinindoSenha}
+                        disabled={fechando || credenciaisOcupadas}
                         onClick={() => fechar(onEdit)}
                       >
                         <Pencil className="h-4 w-4" />
@@ -180,15 +180,8 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
                       empresa={empresa}
                       cnpj={formatarCnpj(empresa.cnpj)}
                       fechando={fechando}
-                      onOcupado={setRedefinindoSenha}
-                      onRedefinida={(versaoAtual) =>
-                        setEmpresa((cadastro) => ({
-                          ...cadastro,
-                          acessoConfigurado: true,
-                          atualizadoEm: versaoAtual,
-                          versao: versaoAtual,
-                        }))
-                      }
+                      onOcupado={setCredenciaisOcupadas}
+                      onEditarAcesso={() => fechar(() => onEdit(true))}
                     />
                   )}
                   <Secao titulo="Alunos vinculados" Icone={Users}>
@@ -311,7 +304,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
             <button
               className={dashboardStyles.secondaryAction}
               onClick={recarregar}
-              disabled={carregando || fechando || redefinindoSenha}
+              disabled={carregando || fechando || credenciaisOcupadas}
             >
               <RefreshCw className="h-4 w-4" />
               Recarregar detalhes
@@ -319,7 +312,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
             <button
               className={dashboardStyles.primaryAction}
               onClick={() => fechar()}
-              disabled={fechando || redefinindoSenha}
+              disabled={fechando || credenciaisOcupadas}
             >
               Fechar
             </button>

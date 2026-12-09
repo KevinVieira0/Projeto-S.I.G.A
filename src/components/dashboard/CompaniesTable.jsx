@@ -581,9 +581,9 @@ export default function CompaniesTable({ gestao = false }) {
           key={`detalhes-${painel.id}`}
           empresaId={painel.id}
           onClose={fecharPainel}
-          onEdit={() => {
+          onEdit={(focarAcesso = false) => {
             setMensagem("");
-            setPainel({ id: painel.id, modo: "editar" });
+            setPainel({ id: painel.id, modo: "editar", focarAcesso });
           }}
         />
       )}
@@ -591,6 +591,7 @@ export default function CompaniesTable({ gestao = false }) {
         <CompanyEditor
           key={painel.id || "criar"}
           empresaId={painel.id}
+          focarAcesso={painel.focarAcesso}
           onClose={fecharPainel}
           onSaved={(texto, criada) => {
             fecharPainel();

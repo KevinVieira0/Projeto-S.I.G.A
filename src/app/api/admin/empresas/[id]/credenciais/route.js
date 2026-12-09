@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import {
   conferirIdEmpresa,
   ErroGestaoEmpresa,
-  redefinirSenhaEmpresa,
   registrarSenhaAtual,
 } from "@/lib/empresas/gestao";
 import { lerCredencial } from "@/lib/empresas/credenciais";
@@ -60,23 +59,6 @@ export async function POST(requisicao, { params }) {
       { estado, mensagem: "Registre a senha atual para poder consultá-la." },
       409,
     );
-  } catch (falha) {
-    return erroEmpresa(falha);
-  }
-}
-
-export async function PATCH(requisicao, { params }) {
-  try {
-    const { error, session } = await authorize(requisicao, "admin");
-    if (error) return error;
-    const { id } = await params;
-    const credenciais = await redefinirSenhaEmpresa(
-      prisma,
-      session.dados.id,
-      id,
-      await requisicao.json(),
-    );
-    return jsonEmpresa(credenciais);
   } catch (falha) {
     return erroEmpresa(falha);
   }

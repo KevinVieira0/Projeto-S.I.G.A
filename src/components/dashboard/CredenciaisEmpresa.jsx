@@ -10,31 +10,25 @@ export default function CredenciaisEmpresa({
   cnpj,
   fechando,
   onOcupado,
-  onRedefinida,
+  onEditarAcesso,
 }) {
   const tituloId = useId();
   const senhaId = useId();
   const avisoId = useId();
   const [estado, setEstado] = useState(empresa.estadoCredencial);
-  const [formulario, setFormulario] = useState(null);
+  const [registrando, setRegistrando] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [senhaGerada, setSenhaGerada] = useState(null);
   const [senhaExibida, setSenhaExibida] = useState(null);
   const [mensagem, setMensagem] = useState("");
   const [erro, setErro] = useState("");
   const ocupado = fechando || enviando;
-  const senhaDaTroca =
-    senhaGerada && senhaGerada.versao === empresa.versao
-      ? senhaGerada.senhaProvisoria
-      : null;
-  const podeConsultar = estado === "disponivel" || Boolean(senhaDaTroca);
+  const podeConsultar = estado === "disponivel";
   const podeExibirControle = empresa.acessoConfigurado || podeConsultar;
   const podeRegistrar = estado === "naoRegistrada" && empresa.acessoConfigurado;
   const caminho = `/admin/empresas/${empresa.id}/credenciais`;
-  const registrando = formulario === "registrar";
 
-  function abrirFormulario(acao) {
-    setFormulario(acao);
+  function abrirRegistro() {
+    setRegistrando(true);
     setSenhaExibida(null);
     setMensagem("");
     setErro("");
@@ -54,10 +48,6 @@ export default function CredenciaisEmpresa({
         setEstado(resposta.estado);
         setSenhaExibida(null);
       }
-      if (falha.response?.status === 409) {
-        setSenhaExibida(null);
-        setSenhaGerada(null);
-      }
       setErro(resposta?.mensagem || mensagemDeErro);
     } finally {
       setEnviando(false);
@@ -65,36 +55,22 @@ export default function CredenciaisEmpresa({
     }
   }
 
-  function salvar(evento) {
+  function registrar(evento) {
     evento.preventDefault();
-    if (registrando) {
-      const senha = new FormData(evento.currentTarget).get("senha");
-      return executar(async () => {
-        const { data } = await apiClient.post(caminho, {
-          acao: "registrar",
-          senha,
-          versao: empresa.versao,
-        });
-        setEstado(data.estado);
-        setFormulario(null);
-        setMensagem("Senha atual registrada para consulta.");
-      }, "Não foi possível registrar a senha atual.");
-    }
+    const senha = new FormData(evento.currentTarget).get("senha");
     return executar(async () => {
-      const { data } = await apiClient.patch(caminho, {
-        confirmado: true,
+      const { data } = await apiClient.post(caminho, {
+        acao: "registrar",
+        senha,
         versao: empresa.versao,
       });
-      setEstado(data.consultaDisponivel ? "disponivel" : "indisponivel");
-      setSenhaGerada(data.consultaDisponivel ? null : data);
-      setFormulario(null);
-      onRedefinida(data.versao);
-      setMensagem("Nova senha salva.");
-    }, "Não foi possível redefinir a senha.");
+      setEstado(data.estado);
+      setRegistrando(false);
+      setMensagem("Senha atual registrada para consulta.");
+    }, "Não foi possível registrar a senha atual.");
   }
 
   async function obterSenha() {
-    if (senhaDaTroca) return senhaDaTroca;
     const { data } = await apiClient.post(caminho, { acao: "consultar" });
     return data.senha;
   }
@@ -123,8 +99,7 @@ export default function CredenciaisEmpresa({
     ? "Ocultar senha"
     : "Visualizar senha";
   let aviso;
-  if (senhaDaTroca) aviso = "Copie a senha gerada antes de fechar o perfil.";
-  else if (estado === "indisponivel")
+  if (estado === "indisponivel")
     aviso =
       "Habilite a consulta de senhas neste ambiente para usar o ícone de olho.";
   else if (podeRegistrar)
@@ -185,7 +160,7 @@ export default function CredenciaisEmpresa({
                     ? rotuloVisibilidade
                     : "Senha indisponível para consulta"
                 }
-                disabled={ocupado || Boolean(formulario) || !podeConsultar}
+                disabled={ocupado || registrando || !podeConsultar}
                 onClick={alternarVisibilidade}
                 className="siga-controle inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#0a3d7c] transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
               >
@@ -200,35 +175,24 @@ export default function CredenciaisEmpresa({
           {aviso}
         </p>
       )}
-      {formulario ? (
+      {registrando ? (
         <form
-          aria-label={
-            registrando
-              ? "Registrar senha atual"
-              : "Confirmar redefinição de senha"
-          }
+          aria-label="Registrar senha atual"
           className="space-y-3 rounded-lg border border-gray-200 bg-slate-50/80 p-3"
-          onSubmit={salvar}
+          onSubmit={registrar}
         >
-          {registrando ? (
-            <label className="flex max-w-sm flex-col gap-1 text-sm text-gray-700">
-              Senha atual da empresa
-              <input
-                type="password"
-                name="senha"
-                className="siga-controle min-h-10 rounded-lg px-3"
-                autoComplete="off"
-                required
-                maxLength={72}
-                disabled={ocupado}
-              />
-            </label>
-          ) : (
-            <p className="text-sm text-gray-700">
-              A nova senha substituirá a atual e encerrará as sessões da
-              empresa.
-            </p>
-          )}
+          <label className="flex max-w-sm flex-col gap-1 text-sm text-gray-700">
+            Senha atual da empresa
+            <input
+              type="password"
+              name="senha"
+              className="siga-controle min-h-10 rounded-lg px-3"
+              autoComplete="off"
+              required
+              maxLength={72}
+              disabled={ocupado}
+            />
+          </label>
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
@@ -241,17 +205,13 @@ export default function CredenciaisEmpresa({
                   aria-hidden="true"
                 />
               )}
-              {enviando
-                ? "Salvando…"
-                : registrando
-                  ? "Guardar senha atual"
-                  : "Confirmar redefinição"}
+              {enviando ? "Salvando…" : "Guardar senha atual"}
             </button>
             <button
               type="button"
               className={dashboardStyles.secondaryAction}
               disabled={ocupado}
-              onClick={() => setFormulario(null)}
+              onClick={() => setRegistrando(false)}
             >
               Cancelar
             </button>
@@ -275,20 +235,21 @@ export default function CredenciaisEmpresa({
               type="button"
               className={dashboardStyles.primaryAction}
               disabled={ocupado}
-              onClick={() => abrirFormulario("registrar")}
+              onClick={abrirRegistro}
             >
               Registrar senha atual
             </button>
           )}
           <button
             type="button"
+            aria-haspopup="dialog"
             className={
               podeRegistrar || podeConsultar
                 ? dashboardStyles.secondaryAction
                 : dashboardStyles.primaryAction
             }
             disabled={ocupado || !empresa.ativa}
-            onClick={() => abrirFormulario("redefinir")}
+            onClick={onEditarAcesso}
           >
             Redefinir senha
           </button>

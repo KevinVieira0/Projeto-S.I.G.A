@@ -19,10 +19,17 @@ const cadastroInicial = {
   contribuinte: "",
 };
 
-export default function CompanyEditor({ empresaId, onClose, onSaved }) {
+export default function CompanyEditor({
+  empresaId,
+  focarAcesso = false,
+  onClose,
+  onSaved,
+}) {
   const criando = !empresaId;
   const tituloId = useId();
   const dialogoRef = useRef(null);
+  const acessoRef = useRef(null);
+  const campoSenhaRef = useRef(null);
   const montadoRef = useRef(false);
   const [empresa, setEmpresa] = useState(null);
   const [formulario, setFormulario] = useState(
@@ -91,6 +98,14 @@ export default function CompanyEditor({ empresaId, onClose, onSaved }) {
     };
   }, [criando, empresaId, versao]);
 
+  useEffect(() => {
+    if (!focarAcesso || carregando) return;
+    const secao = acessoRef.current;
+    const campo = campoSenhaRef.current;
+    secao?.scrollIntoView({ block: "nearest" });
+    (campo?.disabled ? secao : campo)?.focus({ preventScroll: true });
+  }, [focarAcesso, carregando]);
+
   async function salvar(evento) {
     evento.preventDefault();
     if (carregando || salvando || conflito || !formulario) return;
@@ -115,7 +130,9 @@ export default function CompanyEditor({ empresaId, onClose, onSaved }) {
             ? data.espelho.mensagem
             : criando
               ? "Empresa cadastrada."
-              : "Empresa atualizada.",
+              : senhaAcesso
+                ? "Senha de acesso salva."
+                : "Empresa atualizada.",
           criando ? data.empresa : null,
         );
     } catch (erroCapturado) {
@@ -282,7 +299,9 @@ export default function CompanyEditor({ empresaId, onClose, onSaved }) {
                 {!criando && (
                   <>
                     <section
+                      ref={acessoRef}
                       aria-label="Acesso da empresa"
+                      tabIndex={-1}
                       className="space-y-4 rounded-xl border border-gray-200 p-4"
                     >
                       <div>
@@ -301,6 +320,7 @@ export default function CompanyEditor({ empresaId, onClose, onSaved }) {
                             ? "Nova senha de acesso"
                             : "Senha de acesso"}
                           <input
+                            ref={campoSenhaRef}
                             type="password"
                             autoComplete="new-password"
                             className={classeCampo}

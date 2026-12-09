@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { compare, hash } from "bcryptjs";
 import { isValidCnpjFormat, onlyDigits } from "@/lib/validations/cnpjUtils";
@@ -152,7 +151,6 @@ async function comCadastroAtual(prisma, administradorId, id, versao, executar) {
         where: { id },
         select: {
           atualizadoEm: true,
-          ativa: true,
           autorizada: true,
           senhaHash: true,
         },
@@ -169,21 +167,23 @@ async function comCadastroAtual(prisma, administradorId, id, versao, executar) {
   );
 }
 
-async function guardarSenha(
-  transacao,
-  id,
-  senhaHash,
-  senha,
-  chave = obterChaveCredenciais(),
-) {
-  if (!chave) return false;
+function exigirChaveCredenciais() {
+  const chave = obterChaveCredenciais();
+  if (!chave)
+    throw new ErroGestaoEmpresa(
+      "Configure EMPRESA_CREDENCIAIS_CHAVE no servidor para salvar senhas de acesso.",
+      503,
+    );
+  return chave;
+}
+
+async function guardarSenha(transacao, chave, id, senhaHash, senha) {
   try {
     await salvarCopiaDaSenha(transacao, chave, id, senhaHash, senha);
-    return true;
   } catch (erro) {
     if (erro.code === "P2021")
       throw new ErroGestaoEmpresa(
-        "O armazenamento de credenciais ainda não está disponível.",
+        "Aplique a migração de credenciais no banco para salvar senhas de acesso.",
         503,
       );
     throw erro;
@@ -200,6 +200,7 @@ export async function editarEmpresa(prisma, administradorId, id, entrada) {
     throw new ErroGestaoEmpresa(
       "Ative a empresa antes de configurar o acesso.",
     );
+  const chave = senhaAcesso ? exigirChaveCredenciais() : null;
   const senhaHash = senhaAcesso ? await hash(senhaAcesso, 12) : null;
   return comCadastroAtual(
     prisma,
@@ -215,58 +216,9 @@ export async function editarEmpresa(prisma, administradorId, id, entrada) {
         },
         select: camposEmpresa,
       });
-      if (senhaHash) await guardarSenha(transacao, id, senhaHash, senhaAcesso);
+      if (senhaHash)
+        await guardarSenha(transacao, chave, id, senhaHash, senhaAcesso);
       return empresa;
-    },
-  );
-}
-
-const redefinicaoSenhaSchema = z
-  .object({
-    versao: z.string().datetime(),
-    confirmado: z.literal(true),
-  })
-  .strict();
-
-export async function redefinirSenhaEmpresa(
-  prisma,
-  administradorId,
-  id,
-  entrada,
-) {
-  conferirIdEmpresa(id);
-  const validacao = redefinicaoSenhaSchema.safeParse(entrada);
-  if (!validacao.success)
-    throw new ErroGestaoEmpresa("Confirme a redefinição no perfil da empresa.");
-
-  const senhaProvisoria = randomBytes(18).toString("base64url");
-  const senhaHash = await hash(senhaProvisoria, 12);
-  return comCadastroAtual(
-    prisma,
-    administradorId,
-    id,
-    validacao.data.versao,
-    async (transacao, { ativa }) => {
-      if (!ativa)
-        throw new ErroGestaoEmpresa(
-          "Ative a empresa antes de configurar o acesso.",
-        );
-      const empresa = await transacao.empresa.update({
-        where: { id },
-        data: { senhaHash, autorizada: true },
-        select: { atualizadoEm: true },
-      });
-      const consultaDisponivel = await guardarSenha(
-        transacao,
-        id,
-        senhaHash,
-        senhaProvisoria,
-      );
-      return {
-        senhaProvisoria,
-        versao: empresa.atualizadoEm.toISOString(),
-        consultaDisponivel,
-      };
     },
   );
 }
@@ -278,12 +230,7 @@ export async function registrarSenhaAtual(
   { senha, versao },
 ) {
   conferirIdEmpresa(id);
-  const chave = obterChaveCredenciais();
-  if (!chave)
-    throw new ErroGestaoEmpresa(
-      "O armazenamento de credenciais ainda não está disponível.",
-      503,
-    );
+  const chave = exigirChaveCredenciais();
   return comCadastroAtual(
     prisma,
     administradorId,
@@ -298,7 +245,7 @@ export async function registrarSenhaAtual(
         throw new ErroGestaoEmpresa(
           "A senha informada não confere com a senha atual da empresa.",
         );
-      await guardarSenha(transacao, id, empresa.senhaHash, senha, chave);
+      await guardarSenha(transacao, chave, id, empresa.senhaHash, senha);
       return { estado: "disponivel" };
     },
   );
