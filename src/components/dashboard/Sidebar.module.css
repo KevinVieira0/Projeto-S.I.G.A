@@ -434,6 +434,32 @@
   inset-inline-end: 0.35rem;
 }
 
+.link[data-notificacoes]::after {
+  content: none;
+}
+
+.badgeSolicitacoes {
+  display: grid;
+  flex: none;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  place-items: center;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+  background: #ad2938;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.barra[data-recolhida="true"] .badgeSolicitacoes {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-end: 0;
+  box-shadow: 0 0 0 2px #f4f8fe;
+}
+
 .marcador {
   position: absolute;
   z-index: -1;

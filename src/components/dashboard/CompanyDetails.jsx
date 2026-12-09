@@ -12,6 +12,7 @@ import {
 import { apiClient } from "@/lib/api/axiosClient";
 import { dashboardStyles } from "./DashboardCard";
 import CompanyDrawer from "./CompanyDrawer";
+import CredenciaisEmpresa from "./CredenciaisEmpresa";
 
 export const formatarCnpj = (valor) =>
   valor?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") ||
@@ -28,6 +29,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
+  const [redefinindoSenha, setRedefinindoSenha] = useState(false);
   const recarregar = useCallback(() => setVersao((valor) => valor + 1), []);
   useEffect(() => {
     const controlador = new AbortController();
@@ -57,6 +59,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
       titulo={empresa?.razaoSocial || "Detalhes da empresa"}
       nome={empresa?.razaoSocial}
       subtitulo={empresa && formatarCnpj(empresa.cnpj)}
+      ocupado={redefinindoSenha}
       onClose={onClose}
     >
       {({ fechar, fechando }) => (
@@ -121,7 +124,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
                       </div>
                       <button
                         className={dashboardStyles.secondaryAction}
-                        disabled={fechando}
+                        disabled={fechando || redefinindoSenha}
                         onClick={() => fechar(onEdit)}
                       >
                         <Pencil className="h-4 w-4" />
@@ -171,6 +174,23 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
                       <Dado rotulo="Telefone" valor={empresa.telefone} />
                     </dl>
                   </Secao>
+                  {empresa.id === empresaId && (
+                    <CredenciaisEmpresa
+                      key={empresa.id}
+                      empresa={empresa}
+                      cnpj={formatarCnpj(empresa.cnpj)}
+                      fechando={fechando}
+                      onOcupado={setRedefinindoSenha}
+                      onRedefinida={(versaoAtual) =>
+                        setEmpresa((cadastro) => ({
+                          ...cadastro,
+                          acessoConfigurado: true,
+                          atualizadoEm: versaoAtual,
+                          versao: versaoAtual,
+                        }))
+                      }
+                    />
+                  )}
                   <Secao titulo="Alunos vinculados" Icone={Users}>
                     <dl className="mb-4 grid grid-cols-3 gap-3">
                       <Dado
@@ -291,7 +311,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
             <button
               className={dashboardStyles.secondaryAction}
               onClick={recarregar}
-              disabled={carregando || fechando}
+              disabled={carregando || fechando || redefinindoSenha}
             >
               <RefreshCw className="h-4 w-4" />
               Recarregar detalhes
@@ -299,7 +319,7 @@ export default function CompanyDetails({ empresaId, onClose, onEdit }) {
             <button
               className={dashboardStyles.primaryAction}
               onClick={() => fechar()}
-              disabled={fechando}
+              disabled={fechando || redefinindoSenha}
             >
               Fechar
             </button>

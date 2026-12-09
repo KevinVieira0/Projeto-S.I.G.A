@@ -14,8 +14,11 @@ import { apiClient } from "@/lib/api/axiosClient";
 import { contarPorSituacao } from "@/lib/dashboard/solicitacoesResumo";
 import AtualizacoesEmpresas from "@/components/dashboard/AtualizacoesEmpresas";
 import { useAtualizacaoDashboard } from "@/hooks/useAtualizacaoDashboard";
+import { useVisualizacoesSolicitacoes } from "@/context/VisualizacoesSolicitacoes";
 
 export default function AdminSolicitacoesPage() {
+  const { idsAtivas, registrarVisualizacao } = useVisualizacoesSolicitacoes();
+  const [novasNestaVisita, setNovasNestaVisita] = useState(() => new Set());
   const [dados, setDados] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
@@ -35,7 +38,18 @@ export default function AdminSolicitacoesPage() {
         const response = await apiClient.get("/admin/solicitacoes", {
           signal: controlador.signal,
         });
-        if (!controlador.signal.aborted) setDados(response.data);
+        if (controlador.signal.aborted) return;
+        const novas = registrarVisualizacao(
+          response.data.solicitacoes
+            .filter(({ ativa }) => ativa)
+            .map(({ id }) => id),
+        );
+        if (novas.length) {
+          setNovasNestaVisita(
+            (anteriores) => new Set([...anteriores, ...novas]),
+          );
+        }
+        setDados(response.data);
       } catch (err) {
         if (!controlador.signal.aborted)
           setErro(
@@ -50,7 +64,7 @@ export default function AdminSolicitacoesPage() {
     }
     carregarDados();
     return () => controlador.abort();
-  }, [versao]);
+  }, [versao, idsAtivas, registrarVisualizacao]);
 
   const solicitacoes = dados?.solicitacoes || [];
   const naSecao = solicitacoes.filter((item) => item.ativa !== historico);
@@ -205,6 +219,7 @@ export default function AdminSolicitacoesPage() {
                 <SolicitacaoCard
                   key={item.id}
                   solicitacao={item}
+                  nova={novasNestaVisita.has(item.id)}
                   onSelect={setSelecionadaId}
                 />
               ))}

@@ -43,9 +43,19 @@ model Empresa {
   matriculas            Matricula[]
   eventosAcompanhamento HistoricoAcompanhamento[]
   eventosParticipacao EventoParticipacao[]
+  credencial CredencialEmpresa?
 
   @@index([autorizada, ativa])
   @@map("empresas")
+}
+
+model CredencialEmpresa {
+  empresaId    String  @id @map("empresa_id")
+  referencia   String  @db.Char(64)
+  senhaCifrada  Bytes   @map("senha_cifrada")
+  empresa      Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("credenciais_empresas")
 }
 
 model Aluno {

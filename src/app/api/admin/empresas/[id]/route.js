@@ -3,6 +3,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { prisma } from "@/lib/prisma";
 import { editarEmpresa } from "@/lib/empresas/gestao";
 import { obterDetalhesEmpresa } from "@/lib/empresas/detalhes";
+import { lerCredencial } from "@/lib/empresas/credenciais";
 import { tentarEspelharBase } from "@/lib/importacao/espelharBase";
 
 export const runtime = "nodejs";
@@ -29,11 +30,13 @@ export async function GET(requisicao, { params: parametros }) {
   const { error: erro } = await authorize(requisicao, "admin");
   if (erro) return erro;
   try {
-  const { id } = await parametros;
-  return json({ empresa: await obterDetalhesEmpresa(prisma, id) });
-} catch (erroCapturado) {
-  return responderErro(erroCapturado);
-}
+    const { id } = await parametros;
+    const empresa = await obterDetalhesEmpresa(prisma, id);
+    const { estado } = await lerCredencial(prisma, id);
+    return json({ empresa: { ...empresa, estadoCredencial: estado } });
+  } catch (erroCapturado) {
+    return responderErro(erroCapturado);
+  }
 }
 
 export async function PATCH(requisicao, props) {

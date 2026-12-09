@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { VisualizacoesSolicitacoesProvider } from "@/context/VisualizacoesSolicitacoes";
 import { ROUTES } from "@/constants/routes";
 import Sidebar from "@/components/dashboard/Sidebar";
 import StudentSyncNotification from "@/components/dashboard/StudentSyncNotification";
@@ -23,15 +24,20 @@ export default function AdminShell({ children }) {
     return null;
   }
   return (
-    <div className={estilos.estrutura}>
-      <Sidebar />
+    <VisualizacoesSolicitacoesProvider
+      key={sessao.dados.id}
+      administradorId={sessao.dados.id}
+    >
+      <div className={estilos.estrutura}>
+        <Sidebar />
 
-      <main className={estilos.conteudo}>
-        <div className="flex justify-end px-[var(--siga-recuo-tela)] pt-4">
-          <StudentSyncNotification />
-        </div>
-        {children}
-      </main>
-    </div>
+        <main className={estilos.conteudo}>
+          <div className="flex justify-end px-[var(--siga-recuo-tela)] pt-4">
+            <StudentSyncNotification />
+          </div>
+          {children}
+        </main>
+      </div>
+    </VisualizacoesSolicitacoesProvider>
   );
 }
